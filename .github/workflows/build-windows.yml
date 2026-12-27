@@ -1,0 +1,56 @@
+name: Build Windows (.exe)
+
+# Compila dist/piu-cutter/piu-cutter.exe con PyInstaller en la nube.
+# Se corre a mano desde la pestaña Actions, o solo al publicar un tag v*.
+# El modelo Whisper NO va dentro: se descarga la primera vez que se usa
+# la detección vocal (~500 MB el modelo small) y queda en caché.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Descargar ffmpeg (build estático)
+        shell: pwsh
+        run: |
+          $url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
+          Invoke-WebRequest $url -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-dist
+          $exe = Get-ChildItem ffmpeg-dist -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          "FFMPEG_BIN=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          & $exe.FullName -version | Select-Object -First 1
+
+      - name: Compilar con PyInstaller
+        run: pyinstaller --noconfirm --clean build.spec
+
+      - name: Probar el ejecutable (CLI)
+        shell: pwsh
+        run: |
+          .\dist\piu-cutter\piu-cutter.exe --help
+          # Genera un tono de prueba y lo corta sin ffmpeg en el PATH:
+          # debe usar el ffmpeg.exe incluido en _internal.
+          $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
+          .\dist\piu-cutter\_internal\ffmpeg.exe -v error -y -f lavfi -i "sine=frequency=440:duration=150" -codec:a libmp3lame prueba.mp3
+          .\dist\piu-cutter\piu-cutter.exe --cli prueba.mp3 --genre edm --outdir salida-prueba
+          Get-ChildItem salida-prueba
+
+      - name: Subir artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: piu-cutter-windows
+          path: dist/piu-cutter
+          retention-days: 30
