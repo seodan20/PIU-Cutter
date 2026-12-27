@@ -279,14 +279,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Instalar Android SDK/NDK
-        uses: android-actions/setup-android@v3
-
       - name: Instalar paquetes SDK
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0" \
-            "ndk;26.3.11579264" "cmake;3.22.1"
+          SDKMANAGER=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264" "cmake;3.22.1"
 
       - name: Descargar modelo Whisper mini
         run: |
